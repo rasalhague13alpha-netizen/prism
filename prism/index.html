@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Преломление электромагнитного спектра в призме</title>
+<style>
+  :root {
+    --bg: #17181c;
+    --panel: #1f2127;
+    --panel-dark: #252830;
+    --border: #2f333d;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --accent: #38bdf8;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 100vh;
+  }
+  .container {
+    width: 100%;
+    max-width: 960px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    background: #1b1d23;
+  }
+  #sceneCanvas {
+    height: 360px;
+    border-bottom: 1px solid var(--border);
+  }
+  #chartCanvas {
+    height: 230px;
+    border-bottom: 1px solid var(--border);
+  }
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--panel-dark);
+    border-bottom: 1px solid var(--border);
+  }
+  .stat-item {
+    padding: 10px 12px;
+    text-align: center;
+    border-right: 1px solid var(--border);
+  }
+  .stat-item:last-child { border-right: none; }
+  .stat-title {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .stat-val {
+    font-size: 15.5px;
+    font-weight: 700;
+    color: #f9fafb;
+  }
+  .controls-grid {
+    padding: 16px 20px 20px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px 26px;
+  }
+  @media (max-width: 660px) {
+    .controls-grid { grid-template-columns: 1fr; }
+    .stats-bar { grid-template-columns: 1fr 1fr; }
+    .stat-item { border-bottom: 1px solid var(--border); }
+  }
+  .ctrl-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ctrl-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+  }
+  .ctrl-header span:first-child { color: var(--muted); }
+  .ctrl-header span:last-child { font-weight: 600; color: #f9fafb; }
+  input[type="range"] {
+    width: 100%;
+    accent-color: #d1d5db;
+    cursor: pointer;
+    height: 6px;
+  }
+  select {
+    background: var(--panel-dark);
+    color: #f9fafb;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 14px;
+    outline: none;
+    cursor: pointer;
+  }
+  select:focus { border-color: var(--accent); }
+  .toggle-row {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 6px;
+  }
+  .toggle-wrap {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .toggle-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .toggle-main {
+    font-size: 13px;
+    font-weight: 600;
+    color: #f9fafb;
+  }
+  .toggle-desc {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+    flex-shrink: 0;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider-sw {
+    position: absolute;
+    cursor: pointer;
+    inset: 0;
+    background-color: #374151;
+    transition: .2s;
+    border-radius: 24px;
+  }
+  .slider-sw:before {
+    position: absolute;
+    content: "";
+    height: 18px;
+    width: 18px;
+    left: 3px;
+    bottom: 3px;
+    background-color: #ffffff;
+    transition: .2s;
+    border-radius: 50%;
+  }
+  input:checked + .slider-sw { background-color: var(--accent); }
+  input:checked + .slider-sw:before { transform: translateX(20px); }
+</style>
+</head>
+<body>
+<div class="container">
+  <canvas id="sceneCanvas"></canvas>
+  <canvas id="chartCanvas"></canvas>
+
+  <div class="stats-bar">
+    <div class="stat-item">
+      <div class="stat-title">Длина волны λ</div>
+      <div class="stat-val" id="lambdaStat">1,1 мм</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-title">Показатель n</div>
+      <div class="stat-val" id="nStat">-1,42</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-title">Поглощение α</div>
+      <div class="stat-val" id="absStat">34 %</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-title">Режим / отклонение δ</div>
+      <div class="stat-val" id="deltaStat">-98,4°</div>
+    </div>
+  </div>
+
+  <div class="controls-grid">
+    <div class="ctrl-block">
+      <div class="ctrl-header">
+        <span>Спектр (λ / ν)</span>
+        <span id="lambdaRight">1,1 мм</span>
+      </div>
+      <input type="range" id="specSlider" min="0" max="1000" value="285">
+    </div>
+
+    <div class="ctrl-block">
+      <div class="ctrl-header">
+        <span>Угол падения</span>
+        <span id="incRight">44°</span>
+      </div>
+      <input type="range" id="incSlider" min="15" max="75" value="44">
+    </div>
+
+    <div class="ctrl-block">
+      <div class="ctrl-header">
+        <span>Материал призмы</span>
+        <span></span>
+      </div>
+      <select id="matSelect">
+        <option value="meta" selected>Метаматериал</option>
+        <option value="glass">Стекло крон</option>
+        <option value="ptfe">Фторопласт (PTFE)</option>
+      </select>
+    </div>
+
+    <div class="toggle-row">
+      <div class="toggle-wrap">
+        <div class="toggle-info">
+          <span class="toggle-main">Нормали к граням (N)</span>
+          <span class="toggle-desc">Перпендикуляры в точках преломления</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="normToggle" checked>
+          <span class="slider-sw"></span>
+        </label>
+      </div>
+
+      <div class="toggle-wrap">
+        <div class="toggle-info">
+          <span class="toggle-main">Лупа микроуглов</span>
+          <span class="toggle-desc">Увеличение отклонения у экрана</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="magToggle">
+          <span class="slider-sw"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const specSlider = document.getElementById('specSlider');
+const incSlider = document.getElementById('incSlider');
+const matSelect = document.getElementById('matSelect');
+const normToggle = document.getElementById('normToggle');
+const magToggle = document.getElementById('magToggle');
+
+const sceneCanvas = document.getElementById('sceneCanvas');
+const chartCanvas = document.getElementById('chartCanvas');
+const sCtx = sceneCanvas.getContext('2d');
+const cCtx = chartCanvas.getContext('2d');
+
+const lambdaStat = document.getElementById('lambdaStat');
+const lambdaRight = document.getElementById('lambdaRight');
+const nStat = document.getElementById('nStat');
+const absStat = document.getElementById('absStat');
+const deltaStat = document.getElementById('deltaStat');
+const incRight = document.getElementById('incRight');
+
+function getWavelengthMeters(s) {
+  const logLambda = 1 - s * 14;
+  return Math.pow(10, logLambda);
+}
+
+function formatWavelength(lam) {
+  if (lam >= 1) return lam.toFixed(1).replace('.', ',') + ' м';
+  if (lam >= 1e-2) return (lam * 100).toFixed(1).replace('.', ',') + ' см';
+  if (lam >= 1e-3) return (lam * 1000).toFixed(1).replace('.', ',') + ' мм';
+  if (lam >= 1e-6) return (lam * 1e6).toFixed(1).replace('.', ',') + ' мкм';
+  if (lam >= 1e-9) return (lam * 1e9).toFixed(1).replace('.', ',') + ' нм';
+  if (lam >= 1e-12) return (lam * 1e12).toFixed(2).replace('.', ',') + ' пм';
+  return (lam * 1e15).toFixed(1).replace('.', ',') + ' фм';
+}
+
+function getBandInfo(s) {
+  if (s < 0.18) return { name: 'Радиоволны', color: '#fb923c' };
+  if (s < 0.34) return { name: 'Радиоволны и СВЧ', color: '#f97316' };
+  if (s < 0.43) return { name: 'Терагерцевые волны', color: '#f43f5e' };
+  if (s < 0.51) return { name: 'Инфракрасное излучение', color: '#ef4444' };
+  if (s < 0.585) {
+    const t = (s - 0.51) / 0.075;
+    const visColors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6'];
+    const idx = Math.min(visColors.length - 1, Math.floor(t * visColors.length));
+    const names = [
+      'Видимый свет (красный)',
+      'Видимый свет (оранжевый)',
+      'Видимый свет (жёлтый)',
+      'Видимый свет (зелёный)',
+      'Видимый свет (голубой)',
+      'Видимый свет (синий)',
+      'Видимый свет (фиолетовый)'
+    ];
+    return { name: names[idx], color: visColors[idx] };
+  }
+  if (s < 0.625) return { name: 'Ближний ультрафиолет', color: '#a855f7' };
+  if (s < 0.68) return { name: 'Вакуумный ультрафиолет', color: '#c084fc' };
+  if (s < 0.74) return { name: 'Экстремальный УФ', color: '#38bdf8' };
+  if (s < 0.88) return { name: 'Рентгеновское излучение', color: '#7dd3fc' };
+  return { name: 'Гамма-излучение', color: '#e0f2fe' };
+}
+
+function lorentzTerm(s, s0, strength, width) {
+  const x = s - s0;
+  return -strength * x / (x * x + width * width);
+}
+
+function getOpticalProps(s, mat) {
+  if (s >= 0.665) {
+    const t = (s - 0.665) / 0.335;
+    const xEdge = lorentzTerm(s, 0.79, 0.000018, 0.014);
+    let delta = 0.014 * Math.exp(-24 * t) + 0.00006 * Math.exp(-16 * t) - xEdge;
+    if (s > 0.89) delta = 0;
+    const n = 1.0 - Math.max(0, delta);
+
+    let abs = 2;
+    if (s < 0.72) abs = Math.round(72 * Math.exp(-14 * (s - 0.665)));
+    else if (Math.abs(s - 0.79) < 0.026) abs = Math.round(32 * Math.exp(-Math.pow((s - 0.79) / 0.014, 2)));
+    else if (s < 0.86) abs = 5;
+    return { n, absorption: Math.max(0, Math.min(99, abs)) };
+  }
+
+  if (mat === 'meta') {
+    const radioPlateau = 0.78 * (1 / (1 + Math.exp((s - 0.20) / 0.028)));
+    const negDip = -2.54 * Math.exp(-Math.pow((s - 0.275) / 0.068, 4));
+    const ionic = lorentzTerm(s, 0.43, 0.008, 0.022);
+    const optCurve = (0.27 + 0.085 * Math.pow(Math.max(0, s - 0.36) / 0.26, 1.5)) * (1 / (1 + Math.exp(-(s - 0.38) / 0.03)));
+    const vuv = lorentzTerm(s, 0.642, 0.0045, 0.022);
+    let n = 1.0 + radioPlateau + negDip + optCurve + ionic + vuv;
+    if (s > 0.625) {
+      const blend = (s - 0.625) / 0.040;
+      const nEnd = getOpticalProps(0.665, 'meta').n;
+      n = n * (1 - blend) + nEnd * blend;
+    }
+    let abs = 10;
+    if (Math.abs(s - 0.275) < 0.068) abs = 34;
+    else if (Math.abs(s - 0.43) < 0.035) abs = 78;
+    else if (s >= 0.50 && s <= 0.59) abs = 3;
+    else if (s > 0.60) abs = 92;
+    return { n, absorption: abs };
+  }
+
+  if (mat === 'glass') {
+    const dipoleStep = 0.56 * (1 / (1 + Math.exp((s - 0.27) / 0.024)));
+    const ionicStep = 0.44 * (1 / (1 + Math.exp((s - 0.43) / 0.022)));
+    const dipoleRes = lorentzTerm(s, 0.27, 0.008, 0.022);
+    const ionicRes = lorentzTerm(s, 0.43, 0.011, 0.022);
+    const optDisp = 0.29 + 0.085 * Math.pow(Math.max(0, s - 0.44) / 0.18, 1.5);
+    const vuv = lorentzTerm(s, 0.642, 0.0045, 0.022);
+    let n = 1.0 + dipoleStep + ionicStep + optDisp + dipoleRes + ionicRes + vuv;
+    if (s > 0.625) {
+      const blend = (s - 0.625) / 0.040;
+      const nEnd = getOpticalProps(0.665, 'glass').n;
+      n = n * (1 - blend) + nEnd * blend;
+    }
+    let abs = 2;
+    if (s < 0.35) abs = 22;
+    else if (s >= 0.35 && s < 0.48) abs = 90;
+    else if (s >= 0.48 && s <= 0.59) abs = 1;
+    else if (s >= 0.60) abs = 96;
+    return { n, absorption: abs };
+  }
+
+  // PTFE
+  const ptfeLow = 0.36 * (1 / (1 + Math.exp((s - 0.44) / 0.05)));
+  const optPtfe = 0.25 + 0.06 * Math.pow(Math.max(0, s - 0.42) / 0.20, 1.5);
+  const vuv = lorentzTerm(s, 0.642, 0.004, 0.022);
+  let n = 1.0 + ptfeLow + optPtfe * (1 / (1 + Math.exp(-(s - 0.40) / 0.04))) + vuv;
+  if (s > 0.625) {
+    const blend = (s - 0.625) / 0.040;
+    const nEnd = getOpticalProps(0.665, 'ptfe').n;
+    n = n * (1 - blend) + nEnd * blend;
+  }
+  let abs = 2;
+  if (s < 0.46) abs = 2;
+  else if (s >= 0.46 && s <= 0.59) abs = 12;
+  else if (s > 0.60) abs = 88;
+  return { n, absorption: abs };
+}
+
+function dot(a, b) { return a.x * b.x + a.y * b.y; }
+function norm(v) {
+  const l = Math.hypot(v.x, v.y) || 1;
+  return { x: v.x / l, y: v.y / l };
+}
+function add(a, b) { return { x: a.x + b.x, y: a.y + b.y }; }
+function mul(v, k) { return { x: v.x * k, y: v.y * k }; }
+
+function intersectSegment(P, D, A, B) {
+  const v1 = { x: P.x - A.x, y: P.y - A.y };
+  const v2 = { x: B.x - A.x, y: B.y - A.y };
+  const v3 = { x: -D.y, y: D.x };
+  const d = dot(v2, v3);
+  if (Math.abs(d) < 1e-8) return null;
+  const t1 = (v2.x * v1.y - v2.y * v1.x) / d;
+  const t2 = dot(v1, v3) / d;
+  if (t1 > 1e-3 && t2 >= 0 && t2 <= 1) {
+    return { t: t1, point: add(P, mul(D, t1)), u: t2 };
+  }
+  return null;
+}
+
+function refractRay(I, N_surface, n1, n2) {
+  let N = { ...N_surface };
+  if (dot(I, N) > 0) {
+    N = mul(N, -1); // Ensure N points against incoming ray I
+  }
+  const cos1 = -dot(I, N);
+  const T_raw = add(I, mul(N, cos1));
+  const sin1 = Math.hypot(T_raw.x, T_raw.y);
+  const T = sin1 > 1e-7 ? mul(T_raw, 1 / sin1) : { x: -N.y, y: N.x };
+
+  // Guard against division by zero near n2 = 0
+  const safeN2 = Math.abs(n2) < 1e-5 ? (n2 >= 0 ? 1e-5 : -1e-5) : n2;
+  const sin2 = (n1 / safeN2) * sin1;
+
+  // Total External / Internal Reflection when |sin2| > 1
+  if (Math.abs(sin2) > 1.0) {
+    const R = norm(add(I, mul(N, 2 * cos1)));
+    return {
+      dir: R,
+      tir: true,
+      normal: N,
+      theta1: Math.asin(Math.min(1, sin1)) * 180 / Math.PI,
+      theta2: null
+    };
+  }
+  const cos2 = Math.sqrt(Math.max(0, 1 - sin2 * sin2));
+  const refracted = norm(add(mul(N, -cos2), mul(T, sin2)));
+  return {
+    dir: refracted,
+    tir: false,
+    normal: N,
+    theta1: Math.asin(Math.min(1, sin1)) * 180 / Math.PI,
+    theta2: Math.asin(sin2) * 180 / Math.PI
+  };
+}
+
+function drawGlowingRay(ctx, p1, p2, color, dash = [7, 5], width = 2.6, alpha = 1.0) {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.5) return;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = color;
+
+  if ('filter' in ctx) {
+    ctx.filter = 'blur(9px)';
+    ctx.globalAlpha = alpha * 0.42;
+    ctx.lineWidth = width + 7;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+
+    ctx.filter = 'blur(3.5px)';
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.lineWidth = width + 2.5;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+  } else {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 18;
+    ctx.globalAlpha = alpha * 0.35;
+    ctx.lineWidth = width + 4;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 8;
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = width;
+  ctx.setLineDash(dash);
+  ctx.beginPath();
+  ctx.moveTo(p1.x, p1.y);
+  ctx.lineTo(p2.x, p2.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawDashedLine(ctx, p1, p2, color, dash = [4, 4], width = 1.4) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.setLineDash(dash);
+  ctx.beginPath();
+  ctx.moveTo(p1.x, p1.y);
+  ctx.lineTo(p2.x, p2.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawNormalLine(ctx, point, N_out, label) {
+  const len = 54;
+  const pOut = add(point, mul(N_out, len));
+  const pIn = add(point, mul(N_out, -len));
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+  ctx.lineWidth = 1.3;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.moveTo(pIn.x, pIn.y);
+  ctx.lineTo(pOut.x, pOut.y);
+  ctx.stroke();
+
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.arc(point.x, point.y, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#fde047';
+  ctx.font = '600 11px sans-serif';
+  const lblPos = add(point, mul(N_out, len + 10));
+  ctx.fillText(label, lblPos.x - 6, lblPos.y + 4);
+  ctx.restore();
+}
+
+function drawArrowHead(ctx, p, dir, color, alpha = 1.0) {
+  const angle = Math.atan2(dir.y, dir.x);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(p.x, p.y);
+  ctx.rotate(angle);
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.moveTo(6.5, 0);
+  ctx.lineTo(-6, -4.5);
+  ctx.lineTo(-6, 4.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function resizeCanvas(canvas) {
+  const dpr = Math.max(2, window.devicePixelRatio || 1);
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { w: rect.width, h: rect.height };
+}
+
+function render() {
+  const s = parseFloat(specSlider.value) / 1000;
+  const incDeg = parseFloat(incSlider.value);
+  const mat = matSelect.value;
+  const showNormals = normToggle.checked;
+  const magnify = magToggle.checked;
+
+  const lam = getWavelengthMeters(s);
+  const band = getBandInfo(s);
+  const { n, absorption } = getOpticalProps(s, mat);
+
+  const lamText = formatWavelength(lam);
+  lambdaStat.textContent = lamText;
+  lambdaRight.textContent = lamText;
+  incRight.textContent = incDeg + '°';
+
+  const nFormatted = Math.abs(n - 1) < 0.001 && n !== 1
+    ? n.toFixed(5).replace('.', ',')
+    : n.toFixed(2).replace('.', ',');
+  nStat.textContent = nFormatted;
+  absStat.textContent = absorption + ' %';
+  absStat.style.color = absorption > 75 ? '#f87171' : (absorption > 30 ? '#fbbf24' : '#f9fafb');
+
+  // --- 1. SCENE CANVAS ---
+  const { w: W, h: H } = resizeCanvas(sceneCanvas);
+  sCtx.clearRect(0, 0, W, H);
+
+  const cx = W * 0.435;
+  const topY = H * 0.14;
+  const side = Math.min(W * 0.28, H * 0.66);
+  const hPrism = side * Math.sqrt(3) / 2;
+  const V_top = { x: cx, y: topY };
+  const V_left = { x: cx - side / 2, y: topY + hPrism };
+  const V_right = { x: cx + side / 2, y: topY + hPrism };
+
+  const N_left_out = { x: -Math.sqrt(3) / 2, y: -0.5 };
+  const N_right_out = { x: Math.sqrt(3) / 2, y: -0.5 };
+  const N_base_out = { x: 0, y: 1 };
+
+  const hit1 = {
+    x: V_top.x * 0.56 + V_left.x * 0.44,
+    y: V_top.y * 0.56 + V_left.y * 0.44
+  };
+
+  const inRad = (30 - incDeg) * Math.PI / 180;
+  const dirIn = norm({ x: Math.cos(inRad), y: Math.sin(inRad) });
+
+  const slitX = Math.max(52, W * 0.09);
+  const tSlit = (hit1.x - slitX) / dirIn.x;
+  const slitGapCenter = { x: slitX, y: hit1.y - dirIn.y * tSlit };
+
+  // Slit barrier
+  sCtx.fillStyle = '#e5e7eb';
+  const slitW = 8;
+  const gapHalf = 14;
+  const slitTop = H * 0.22;
+  const slitBot = H * 0.82;
+  if (slitGapCenter.y - gapHalf > slitTop) {
+    sCtx.fillRect(slitX - slitW / 2, slitTop, slitW, (slitGapCenter.y - gapHalf) - slitTop);
+  }
+  if (slitBot > slitGapCenter.y + gapHalf) {
+    sCtx.fillRect(slitX - slitW / 2, slitGapCenter.y + gapHalf, slitW, slitBot - (slitGapCenter.y + gapHalf));
+  }
+
+  // Right Screen
+  const screenX = W * 0.88;
+  const screenTop = H * 0.14;
+  const screenBot = H * 0.84;
+  sCtx.fillStyle = '#4b5563';
+  sCtx.fillRect(screenX, screenTop, 8, screenBot - screenTop);
+  sCtx.fillStyle = '#d1d5db';
+  sCtx.font = '600 13px sans-serif';
+  sCtx.fillText('Экран', screenX - 24, screenTop - 8);
+
+  // Prism body
+  sCtx.save();
+  sCtx.beginPath();
+  sCtx.moveTo(V_top.x, V_top.y);
+  sCtx.lineTo(V_right.x, V_right.y);
+  sCtx.lineTo(V_left.x, V_left.y);
+  sCtx.closePath();
+  sCtx.fillStyle = mat === 'meta'
+    ? 'rgba(56, 189, 248, 0.08)'
+    : mat === 'ptfe'
+      ? 'rgba(229, 231, 235, 0.08)'
+      : 'rgba(156, 163, 175, 0.09)';
+  sCtx.fill();
+  sCtx.lineWidth = 2.2;
+  sCtx.strokeStyle = mat === 'meta' ? '#38bdf8' : '#9ca3af';
+  sCtx.stroke();
+  sCtx.restore();
+
+  // Prism inner bottom label
+  sCtx.fillStyle = mat === 'meta' ? '#38bdf8' : '#d1d5db';
+  sCtx.font = '600 13px sans-serif';
+  sCtx.textAlign = 'center';
+  const matShort = mat === 'meta' ? 'Метаматериал' : (mat === 'glass' ? 'Стекло крон' : 'Фторопласт (PTFE)');
+  sCtx.fillText(matShort, cx, V_left.y - 12);
+  sCtx.textAlign = 'left';
+
+  // Band title above incident beam
+  sCtx.fillStyle = '#e5e7eb';
+  sCtx.font = '600 14px sans-serif';
+  sCtx.fillText(band.name, slitX + 20, Math.max(26, slitGapCenter.y - 52));
+
+  // Faint straight reference line
+  const endRef = add(hit1, mul(dirIn, (screenX - hit1.x) / dirIn.x));
+  drawDashedLine(sCtx, hit1, endRef, 'rgba(156, 163, 175, 0.22)', [4, 4], 1.3);
+
+  // Incident ray
+  const rayStart = add(slitGapCenter, mul(dirIn, -45));
+  drawGlowingRay(sCtx, rayStart, hit1, band.color, [8, 5], 2.7, 1.0);
+  drawArrowHead(sCtx, add(slitGapCenter, mul(dirIn, (hit1.x - slitGapCenter.x) * 0.55)), dirIn, band.color, 1.0);
+
+  if (showNormals) {
+    drawNormalLine(sCtx, hit1, N_left_out, 'N₁');
+  }
+
+  // Face 1 refraction / reflection
+  const step1 = refractRay(dirIn, N_left_out, 1.0, n);
+
+  let modeText = '';
+  let deviationText = '';
+  let isReflectionActive = false;
+
+  const transFactor = Math.max(0.32, 1 - (absorption / 100) * 0.65);
+
+  if (step1.tir) {
+    // TOTAL EXTERNAL REFLECTION ON FACE 1 (when |n| < sin(theta1), e.g., -0.7 < n < +0.7 at 44 deg)
+    isReflectionActive = true;
+    const dirRefl1 = step1.dir;
+
+    const tTop = dirRefl1.y < -0.01 ? (16 - hit1.y) / dirRefl1.y : 260;
+    const tBot = dirRefl1.y > 0.01 ? (H - 16 - hit1.y) / dirRefl1.y : 260;
+    const tLeft = dirRefl1.x < -0.01 ? (16 - hit1.x) / dirRefl1.x : 260;
+    const tEnd = Math.max(55, Math.min(240, tTop, tBot, tLeft));
+
+    const reflEnd = add(hit1, mul(dirRefl1, tEnd));
+    drawGlowingRay(sCtx, hit1, reflEnd, band.color, [7, 5], 2.7, 0.95);
+    drawArrowHead(sCtx, add(hit1, mul(dirRefl1, tEnd * 0.58)), dirRefl1, band.color, 0.95);
+
+    // Highlight reflection point
+    sCtx.save();
+    sCtx.fillStyle = band.color;
+    sCtx.shadowColor = band.color;
+    sCtx.shadowBlur = 14;
+    sCtx.beginPath();
+    sCtx.arc(hit1.x, hit1.y, 4.5, 0, Math.PI * 2);
+    sCtx.fill();
+    sCtx.restore();
+
+    let angDiff = (Math.atan2(dirRefl1.y, dirRefl1.x) - Math.atan2(dirIn.y, dirIn.x)) * 180 / Math.PI;
+    if (angDiff <= -180) angDiff += 360;
+    if (angDiff > 180) angDiff -= 360;
+
+    const critN = Math.sin(incDeg * Math.PI / 180).toFixed(2).replace('.', ',');
+    modeText = `Полное внешнее отражение (|n| < ${critN})`;
+    deviationText = (angDiff > 0 ? '+' : '') + angDiff.toFixed(1).replace('.', ',') + '° (отраж.)';
+  } else {
+    let dirInternal = step1.dir;
+
+    const hitRight = intersectSegment(hit1, dirInternal, V_top, V_right);
+    const hitBase = intersectSegment(hit1, dirInternal, V_left, V_right);
+
+    let hit2 = null;
+    let face2 = null;
+    if (hitRight && (!hitBase || hitRight.t < hitBase.t)) {
+      hit2 = hitRight.point;
+      face2 = 'right';
+    } else if (hitBase) {
+      hit2 = hitBase.point;
+      face2 = 'base';
+    }
+
+    let finalDir = dirInternal;
+
+    if (hit2) {
+      drawGlowingRay(sCtx, hit1, hit2, band.color, [6, 4], 2.5, Math.max(0.45, transFactor));
+
+      const N2_out = face2 === 'right' ? N_right_out : N_base_out;
+      if (showNormals) {
+        drawNormalLine(sCtx, hit2, N2_out, 'N₂');
+      }
+      const step2 = refractRay(dirInternal, N2_out, n, 1.0);
+
+      if (step2.tir) {
+        isReflectionActive = true;
+        const dirBounce = step2.dir;
+        const hitBounceBase = face2 !== 'base' ? intersectSegment(hit2, dirBounce, V_left, V_right) : null;
+        const hitBounceLeft = intersectSegment(hit2, dirBounce, V_top, V_left);
+        const hitBounceRight = face2 !== 'right' ? intersectSegment(hit2, dirBounce, V_top, V_right) : null;
+
+        let hit3 = null;
+        let N3_out = N_base_out;
+        if (hitBounceBase) { hit3 = hitBounceBase.point; N3_out = N_base_out; }
+        else if (hitBounceLeft) { hit3 = hitBounceLeft.point; N3_out = N_left_out; }
+        else if (hitBounceRight) { hit3 = hitBounceRight.point; N3_out = N_right_out; }
+
+        if (hit3) {
+          if (showNormals) {
+            drawNormalLine(sCtx, hit3, N3_out, 'N₃');
+          }
+          drawGlowingRay(sCtx, hit2, hit3, band.color, [6, 4], 2.5, Math.max(0.4, transFactor));
+          const step3 = refractRay(dirBounce, N3_out, n, 1.0);
+          finalDir = step3.dir;
+          const exitEnd = add(hit3, mul(finalDir, 120));
+          drawGlowingRay(sCtx, hit3, exitEnd, band.color, [7, 5], 2.5, transFactor);
+          drawArrowHead(sCtx, add(hit3, mul(finalDir, 65)), finalDir, band.color, transFactor);
+        } else {
+          finalDir = dirBounce;
+          drawGlowingRay(sCtx, hit2, add(hit2, mul(finalDir, 130)), band.color, [7, 5], 2.5, transFactor);
+        }
+
+        modeText = n < 0
+          ? 'Отриц. преломление + ПВО на 2-й грани'
+          : 'Полное внутреннее отражение (ПВО)';
+        let angDiff = (Math.atan2(finalDir.y, finalDir.x) - Math.atan2(dirIn.y, dirIn.x)) * 180 / Math.PI;
+        if (angDiff <= -180) angDiff += 360;
+        if (angDiff > 180) angDiff -= 360;
+        deviationText = (angDiff > 0 ? '+' : '') + angDiff.toFixed(1).replace('.', ',') + '° (ПВО)';
+      } else {
+        finalDir = step2.dir;
+
+        let rawDeg = (Math.atan2(finalDir.y, finalDir.x) - Math.atan2(dirIn.y, dirIn.x)) * 180 / Math.PI;
+        if (rawDeg <= -180) rawDeg += 360;
+        if (rawDeg > 180) rawDeg -= 360;
+
+        let drawDir = { ...finalDir };
+        if (magnify && Math.abs(rawDeg) > 0 && Math.abs(rawDeg) < 3.0) {
+          const boostedDeg = Math.sign(rawDeg) * Math.min(16, Math.abs(rawDeg) * 200);
+          const baseAng = Math.atan2(dirIn.y, dirIn.x) + boostedDeg * Math.PI / 180;
+          drawDir = { x: Math.cos(baseAng), y: Math.sin(baseAng) };
+        }
+
+        let tEnd = 260;
+        if (drawDir.x > 0.05) {
+          tEnd = (screenX - hit2.x) / drawDir.x;
+        } else {
+          const tTop = drawDir.y < -0.01 ? (10 - hit2.y) / drawDir.y : 260;
+          const tLeft = drawDir.x < -0.01 ? (20 - hit2.x) / drawDir.x : 260;
+          tEnd = Math.max(45, Math.min(260, tTop, tLeft));
+        }
+
+        const exitEnd = add(hit2, mul(drawDir, tEnd));
+        drawGlowingRay(sCtx, hit2, exitEnd, band.color, [7, 5], 2.6, transFactor);
+        if (tEnd > 35) {
+          drawArrowHead(sCtx, add(hit2, mul(drawDir, tEnd * 0.65)), drawDir, band.color, transFactor);
+        }
+
+        if (drawDir.x > 0.05 && exitEnd.y >= screenTop && exitEnd.y <= screenBot) {
+          sCtx.save();
+          const spotGrad = sCtx.createRadialGradient(screenX + 4, exitEnd.y, 0, screenX + 4, exitEnd.y, 26);
+          spotGrad.addColorStop(0, band.color);
+          spotGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          sCtx.globalAlpha = transFactor * 0.75;
+          sCtx.fillStyle = spotGrad;
+          sCtx.beginPath();
+          sCtx.arc(screenX + 4, exitEnd.y, 26, 0, Math.PI * 2);
+          sCtx.fill();
+
+          sCtx.globalAlpha = Math.max(0.4, transFactor);
+          sCtx.fillStyle = band.color;
+          sCtx.beginPath();
+          sCtx.arc(screenX + 4, exitEnd.y, 4.8, 0, Math.PI * 2);
+          sCtx.fill();
+          sCtx.restore();
+        }
+
+        if (n < 0) {
+          modeText = face2 === 'base'
+            ? 'Отриц. преломление (выход через основание)'
+            : 'Отрицательное преломление к вершине';
+        } else if (n < 0.999999) {
+          modeText = 'Преломление к вершине (0 < n < 1)';
+        } else if (Math.abs(n - 1) <= 0.000001) {
+          modeText = 'Без отклонения (n ≈ 1)';
+        } else if (absorption > 80) {
+          modeText = 'Сильное поглощение в материале';
+        } else {
+          modeText = 'Нормальное преломление к основанию';
+        }
+
+        if (Math.abs(rawDeg) < 0.0005) {
+          deviationText = '0,000°';
+        } else if (Math.abs(rawDeg) < 0.1) {
+          deviationText = (rawDeg > 0 ? '+' : '') + rawDeg.toFixed(4).replace('.', ',') + '°';
+        } else {
+          deviationText = (rawDeg > 0 ? '+' : '') + rawDeg.toFixed(1).replace('.', ',') + '°';
+        }
+      }
+    }
+  }
+
+  deltaStat.textContent = deviationText;
+
+  // Callout box
+  const boxW = 294;
+  const boxH = 74;
+  const boxX = Math.min(W - boxW - 18, cx + 48);
+  const boxY = 16;
+  sCtx.fillStyle = 'rgba(24, 26, 32, 0.94)';
+  sCtx.strokeStyle = '#374151';
+  sCtx.lineWidth = 1.2;
+  sCtx.beginPath();
+  sCtx.roundRect(boxX, boxY, boxW, boxH, 8);
+  sCtx.fill();
+  sCtx.stroke();
+
+  sCtx.fillStyle = '#f9fafb';
+  sCtx.font = '600 12.5px sans-serif';
+  sCtx.fillText(`n = ${nFormatted}  ·  α = ${absorption} %`, boxX + 12, boxY + 21);
+
+  const barX = boxX + 12;
+  const barY = boxY + 28;
+  const barW = boxW - 24;
+  const barH = 5;
+  sCtx.fillStyle = '#2f333d';
+  sCtx.beginPath();
+  sCtx.roundRect(barX, barY, barW, barH, 3);
+  sCtx.fill();
+
+  const fillW = Math.max(2, (absorption / 100) * barW);
+  sCtx.fillStyle = absorption > 75 ? '#f43f5e' : (absorption > 30 ? '#f59e0b' : '#38bdf8');
+  sCtx.beginPath();
+  sCtx.roundRect(barX, barY, fillW, barH, 3);
+  sCtx.fill();
+
+  sCtx.fillStyle = '#d1d5db';
+  sCtx.font = '12px sans-serif';
+  sCtx.fillText(`δ = ${deviationText}`, boxX + 12, boxY + 48);
+  sCtx.fillStyle = isReflectionActive ? '#f59e0b' : (n < 0 ? '#38bdf8' : (absorption > 80 ? '#f87171' : '#9ca3af'));
+  sCtx.font = '600 11.5px sans-serif';
+  sCtx.fillText(modeText, boxX + 12, boxY + 64);
+
+  // --- 2. STEPPED DISPERSION & ABSORPTION CHART ---
+  const { w: CW, h: CH } = resizeCanvas(chartCanvas);
+  cCtx.clearRect(0, 0, CW, CH);
+
+  const padL = 52;
+  const padR = 24;
+  const padT = 38;
+  const padB = 28;
+  const plotW = CW - padL - padR;
+  const plotH = CH - padT - padB;
+
+  const nMin = -1.6;
+  const nMax = 2.4;
+  const mapX = (sv) => padL + sv * plotW;
+  const mapY = (nv) => padT + ((nMax - nv) / (nMax - nMin)) * plotH;
+
+  const zones = [
+    { s1: 0.21, s2: 0.34, sCenter: 0.275, label: 'Дипольный', color: 'rgba(244, 63, 94, 0.14)' },
+    { s1: 0.40, s2: 0.46, sCenter: 0.43, label: 'Ионный', color: 'rgba(244, 63, 94, 0.14)' },
+    { s1: 0.61, s2: 0.68, sCenter: 0.642, label: 'ВУФ', color: 'rgba(244, 63, 94, 0.16)' },
+    { s1: 0.765, s2: 0.815, sCenter: 0.79, label: 'K-край', color: 'rgba(244, 63, 94, 0.14)' }
+  ];
+  zones.forEach(z => {
+    const x1 = mapX(z.s1);
+    const x2 = mapX(z.s2);
+    const xMid = mapX(z.sCenter);
+
+    cCtx.fillStyle = z.color;
+    cCtx.fillRect(x1, padT, x2 - x1, plotH);
+
+    drawDashedLine(
+      cCtx,
+      { x: xMid, y: padT },
+      { x: xMid, y: padT + plotH },
+      'rgba(244, 63, 94, 0.65)',
+      [4, 4],
+      1.35
+    );
+
+    cCtx.fillStyle = '#f87171';
+    cCtx.font = '11px sans-serif';
+    cCtx.textAlign = 'center';
+    cCtx.fillText(z.label, xMid, padT - 10);
+  });
+
+  const yTicks = [2.0, 1.0, 0.0, -1.5];
+  yTicks.forEach(yv => {
+    const py = mapY(yv);
+    cCtx.save();
+    cCtx.strokeStyle = yv === 1.0 ? 'rgba(156, 163, 175, 0.35)' : 'rgba(156, 163, 175, 0.15)';
+    cCtx.setLineDash([4, 4]);
+    cCtx.beginPath();
+    cCtx.moveTo(padL, py);
+    cCtx.lineTo(CW - padR, py);
+    cCtx.stroke();
+    cCtx.restore();
+
+    cCtx.fillStyle = '#9ca3af';
+    cCtx.font = '11px sans-serif';
+    cCtx.textAlign = 'right';
+    cCtx.fillText(yv.toFixed(1).replace('.', ','), padL - 8, py + 4);
+  });
+
+  cCtx.fillStyle = '#d1d5db';
+  cCtx.font = '600 12px sans-serif';
+  cCtx.textAlign = 'right';
+  cCtx.fillText('n(λ)', padL - 10, padT - 10);
+
+  // Dashed absorption curve α(λ)
+  cCtx.save();
+  cCtx.strokeStyle = 'rgba(244, 63, 94, 0.52)';
+  cCtx.lineWidth = 1.4;
+  cCtx.setLineDash([3, 3]);
+  cCtx.beginPath();
+  for (let i = 0; i <= 600; i++) {
+    const sv = i / 600;
+    const av = getOpticalProps(sv, mat).absorption;
+    const px = mapX(sv);
+    const py = padT + plotH - (av / 100) * (plotH * 0.36);
+    if (i === 0) cCtx.moveTo(px, py);
+    else cCtx.lineTo(px, py);
+  }
+  cCtx.stroke();
+  cCtx.restore();
+
+  // Legend
+  cCtx.save();
+  cCtx.font = '11px sans-serif';
+  cCtx.textAlign = 'right';
+  cCtx.fillStyle = '#38bdf8';
+  cCtx.fillText('— n(λ)', CW - padR - 64, padT - 12);
+  cCtx.fillStyle = '#f87171';
+  cCtx.fillText('--- α(λ)', CW - padR, padT - 12);
+  cCtx.restore();
+
+  // Stepped dispersion curve n(λ)
+  cCtx.save();
+  cCtx.strokeStyle = '#38bdf8';
+  cCtx.lineWidth = 2.4;
+  cCtx.lineJoin = 'round';
+  cCtx.beginPath();
+  for (let i = 0; i <= 800; i++) {
+    const sv = i / 800;
+    let nv = getOpticalProps(sv, mat).n;
+    if (sv > 0.75 && sv < 0.83) {
+      nv -= lorentzTerm(sv, 0.79, 0.00085, 0.012);
+    }
+    const px = mapX(sv);
+    const py = mapY(nv);
+    if (i === 0) cCtx.moveTo(px, py);
+    else cCtx.lineTo(px, py);
+  }
+  cCtx.stroke();
+  cCtx.restore();
+
+  const curX = mapX(s);
+  let curChartN = n;
+  if (s > 0.75 && s < 0.83) {
+    curChartN -= lorentzTerm(s, 0.79, 0.00085, 0.012);
+  }
+  const curY = mapY(curChartN);
+  drawDashedLine(cCtx, { x: curX, y: padT }, { x: curX, y: padT + plotH }, 'rgba(251, 146, 60, 0.65)', [4, 4], 1.5);
+
+  cCtx.save();
+  cCtx.fillStyle = band.color;
+  cCtx.strokeStyle = '#ffffff';
+  cCtx.lineWidth = 1.8;
+  cCtx.beginPath();
+  cCtx.arc(curX, curY, 5.5, 0, Math.PI * 2);
+  cCtx.fill();
+  cCtx.stroke();
+  cCtx.restore();
+
+  const xLabels = [
+    { s: 0.08, text: 'Радио' },
+    { s: 0.275, text: 'СВЧ' },
+    { s: 0.47, text: 'ИК' },
+    { s: 0.55, text: 'Свет' },
+    { s: 0.645, text: 'ВУФ' },
+    { s: 0.79, text: 'Рентген' },
+    { s: 0.95, text: 'Гамма' }
+  ];
+  cCtx.fillStyle = '#9ca3af';
+  cCtx.font = '11.5px sans-serif';
+  cCtx.textAlign = 'center';
+  xLabels.forEach(lbl => {
+    cCtx.fillText(lbl.text, mapX(lbl.s), CH - 8);
+  });
+}
+
+[specSlider, incSlider, matSelect, normToggle, magToggle].forEach(el => {
+  el.addEventListener('input', render);
+  el.addEventListener('change', render);
+});
+window.addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>
